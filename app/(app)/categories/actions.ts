@@ -8,6 +8,7 @@ import type { ExpenseType } from "@/generated/prisma/client";
 import type { CategoryFormState } from "@/components/category-manager";
 import { expenseTypeValues } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
+import { isReserveName } from "@/lib/reserve";
 import { requireUserId } from "@/lib/session";
 
 const categorySchema = z.object({
@@ -71,6 +72,15 @@ export async function createCategory(
     };
   }
 
+  if (isReserveName(parsed.data.name)) {
+    return {
+      errors: {
+        name: ["Use a aba Reserva para valores guardados."],
+      },
+      message: "Revise os campos destacados.",
+    };
+  }
+
   const duplicate = await hasDuplicateCategory(
     userId,
     parsed.data.name,
@@ -98,6 +108,7 @@ export async function createCategory(
   revalidatePath("/categories");
   revalidatePath("/expenses");
   revalidatePath("/dashboard");
+  revalidatePath("/reserve");
   redirect("/categories?created=1");
 }
 
@@ -117,6 +128,15 @@ export async function updateCategory(
 
   if (!parsed.data.id) {
     return { message: "Categoria nao encontrada." };
+  }
+
+  if (isReserveName(parsed.data.name)) {
+    return {
+      errors: {
+        name: ["Use a aba Reserva para valores guardados."],
+      },
+      message: "Revise os campos destacados.",
+    };
   }
 
   const category = await prisma.category.findFirst({
@@ -163,6 +183,7 @@ export async function updateCategory(
   revalidatePath("/categories");
   revalidatePath("/expenses");
   revalidatePath("/dashboard");
+  revalidatePath("/reserve");
   redirect("/categories?updated=1");
 }
 
@@ -184,5 +205,6 @@ export async function deleteCategory(formData: FormData) {
   revalidatePath("/categories");
   revalidatePath("/expenses");
   revalidatePath("/dashboard");
+  revalidatePath("/reserve");
   redirect("/categories?deleted=1");
 }

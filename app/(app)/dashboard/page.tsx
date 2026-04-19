@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { getPaymentMethodLabel } from "@/lib/constants";
 import { formatCurrency, getMonthRange, getWeekRange, monthFormatter } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
+import { isReserveEntry } from "@/lib/reserve";
 import { requireUserId } from "@/lib/session";
 
 export const metadata: Metadata = {
@@ -18,7 +19,7 @@ export default async function DashboardPage() {
   const monthRange = getMonthRange();
   const weekRange = getWeekRange();
 
-  const [monthEntries, weekExpense, totalCategories, pendingExpenses] = await Promise.all([
+  const [monthEntries, weekEntries, totalCategories, pendingEntries] = await Promise.all([
     prisma.expense.findMany({
       where: {
         userId,
@@ -42,7 +43,7 @@ export default async function DashboardPage() {
         date: "asc",
       },
     }),
-    prisma.expense.aggregate({
+    prisma.expense.findMany({
       where: {
         userId,
         type: "EXPENSE",
@@ -54,8 +55,13 @@ export default async function DashboardPage() {
           lt: weekRange.end,
         },
       },
-      _sum: {
-        amount: true,
+      include: {
+        category: {
+          select: {
+            name: true,
+            color: true,
+          },
+        },
       },
     }),
     prisma.category.count({
@@ -63,31 +69,44 @@ export default async function DashboardPage() {
         userId,
       },
     }),
-    prisma.expense.aggregate({
+    prisma.expense.findMany({
       where: {
         userId,
         status: "PENDING",
       },
-      _sum: {
-        amount: true,
+      include: {
+        category: {
+          select: {
+            name: true,
+            color: true,
+          },
+        },
       },
-      _count: true,
     }),
   ]);
 
-  const monthlyExpenses = monthEntries
+  const financialMonthEntries = monthEntries.filter((entry) => !isReserveEntry(entry));
+  const financialWeekEntries = weekEntries.filter((entry) => !isReserveEntry(entry));
+  const financialPendingEntries = pendingEntries.filter((entry) => !isReserveEntry(entry));
+  const monthlyExpenses = financialMonthEntries
     .filter((entry) => entry.type === "EXPENSE")
     .reduce((total, entry) => total + Number(entry.amount), 0);
-  const monthlyIncome = monthEntries
+  const monthlyIncome = financialMonthEntries
     .filter((entry) => entry.type === "INCOME")
     .reduce((total, entry) => total + Number(entry.amount), 0);
   const monthlyBalance = monthlyIncome - monthlyExpenses;
-  const weeklyExpenses = Number(weekExpense._sum.amount ?? 0);
-  const pendingTotal = Number(pendingExpenses._sum.amount ?? 0);
+  const weeklyExpenses = financialWeekEntries.reduce(
+    (total, entry) => total + Number(entry.amount),
+    0,
+  );
+  const pendingTotal = financialPendingEntries.reduce(
+    (total, entry) => total + Number(entry.amount),
+    0,
+  );
 
-  const dailyData = buildDailyData(monthEntries, monthRange.start, monthRange.end);
-  const categoryData = buildCategoryData(monthEntries);
-  const paymentData = buildPaymentData(monthEntries);
+  const dailyData = buildDailyData(financialMonthEntries, monthRange.start, monthRange.end);
+  const categoryData = buildCategoryData(financialMonthEntries);
+  const paymentData = buildPaymentData(financialMonthEntries);
 
   return (
     <div className="space-y-6">
@@ -142,7 +161,8 @@ export default async function DashboardPage() {
           <p className="text-sm text-zinc-600">Pendentes</p>
           <p className="mt-2 text-2xl font-semibold text-zinc-950">{formatCurrency(pendingTotal)}</p>
           <p className="mt-1 text-sm text-zinc-600">
-            {pendingExpenses._count} lancamento{pendingExpenses._count === 1 ? "" : "s"} em aberto
+            {financialPendingEntries.length} lancamento
+            {financialPendingEntries.length === 1 ? "" : "s"} em aberto
           </p>
         </div>
         <div className="rounded-lg border border-zinc-200 bg-white p-5">
@@ -154,7 +174,7 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      {monthEntries.length ? (
+      {financialMonthEntries.length ? (
         <DashboardCharts
           categoryData={categoryData}
           dailyData={dailyData}

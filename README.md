@@ -29,10 +29,16 @@ Aplicacao completa de controle de gastos pessoais com Next.js, React, Tailwind C
 |   |   |   +-- actions.ts
 |   |   |   +-- new/page.tsx
 |   |   |   +-- page.tsx
+|   |   +-- monthly/
+|   |   |   +-- actions.ts
+|   |   |   +-- loading.tsx
+|   |   |   +-- page.tsx
 |   |   +-- profile/
 |   |   |   +-- actions.ts
 |   |   |   +-- page.tsx
-|   |   +-- imports/
+|   |   +-- reserve/
+|   |   |   +-- actions.ts
+|   |   |   +-- loading.tsx
 |   |   |   +-- page.tsx
 |   |   +-- wedding/
 |   |   |   +-- page.tsx
@@ -53,16 +59,21 @@ Aplicacao completa de controle de gastos pessoais com Next.js, React, Tailwind C
 |   +-- category-manager.tsx
 |   +-- dashboard-charts.tsx
 |   +-- expense-form.tsx
+|   +-- monthly-entry-form.tsx
 |   +-- nav-link.tsx
 |   +-- profile-form.tsx
+|   +-- reserve-entry-form.tsx
 +-- lib/
 |   +-- constants.ts
 |   +-- default-categories.ts
 |   +-- format.ts
 |   +-- prisma.ts
+|   +-- reserve.ts
 |   +-- session.ts
 +-- prisma/
 |   +-- migrations/20260418120000_init/migration.sql
+|   +-- migrations/20260419113000_import_spreadsheet_fields/migration.sql
+|   +-- migrations/20260419143000_add_reserve_entries/migration.sql
 |   +-- schema.prisma
 +-- scripts/
 |   +-- import-finance-xlsx.ps1
@@ -108,7 +119,12 @@ Aplicacao completa de controle de gastos pessoais com Next.js, React, Tailwind C
 - `SpreadsheetNote`
   - resumos, saldos e observacoes da planilha que nao sao lancamentos diretos.
   - campos principais: `title`, `value`, `note`, `sourceSheet`, `sourceRow`.
-  - chave unica: `userId + name + type`
+  - chave unica opcional: `importKey`
+
+- `ReserveEntry`
+  - valores guardados separados de gastos e receitas.
+  - campos principais: `title`, `amount`, `date`, `person`, `installment`, `notes`, `sourceSheet`, `sourceRow`.
+  - chave unica opcional: `importKey`
 
 - `Expense`
   - `id`
@@ -137,22 +153,30 @@ O codigo completo esta nos arquivos do projeto. Os principais caminhos sao:
 - `app/(app)/expenses/new/page.tsx`: criacao de gasto.
 - `app/(app)/expenses/[id]/edit/page.tsx`: edicao de gasto.
 - `app/(app)/expenses/actions.ts`: Server Actions do CRUD de gastos.
+- `app/(app)/monthly/page.tsx`: controle e criacao de lancamentos mes a mes.
+- `app/(app)/monthly/actions.ts`: Server Actions da aba mensal.
+- `app/(app)/reserve/page.tsx`: controle separado de valores de reserva.
+- `app/(app)/reserve/actions.ts`: Server Actions da aba Reserva.
 - `app/(app)/categories/page.tsx`: CRUD de categorias.
 - `app/(app)/categories/actions.ts`: Server Actions do CRUD de categorias.
 - `app/(app)/profile/page.tsx`: tela de perfil.
 - `app/(app)/profile/actions.ts`: atualizacao de perfil.
 - `app/(app)/wedding/page.tsx`: convidados e tarefas do casamento importados da planilha.
-- `app/(app)/imports/page.tsx`: auditoria, notas e resumos importados.
 - `components/expense-form.tsx`: formulario de gasto com validacoes.
+- `components/monthly-entry-form.tsx`: formulario rapido para lancamentos por mes.
+- `components/reserve-entry-form.tsx`: formulario para adicionar valores de reserva.
 - `components/category-manager.tsx`: formulario e lista editavel de categorias.
 - `components/dashboard-charts.tsx`: graficos Recharts.
 - `components/app-shell.tsx`: navegacao responsiva e logout.
 - `lib/prisma.ts`: Prisma Client singleton com adapter PostgreSQL.
+- `lib/reserve.ts`: regras compartilhadas para separar reserva de lancamentos.
 - `lib/session.ts`: protecao server-side de sessoes.
 - `auth.ts`: Auth.js, Google provider, Prisma Adapter e categorias padrao no primeiro login.
 - `proxy.ts`: protecao inicial de rotas privadas.
 - `prisma/schema.prisma`: schema do banco.
 - `prisma/migrations/20260418120000_init/migration.sql`: migration inicial.
+- `prisma/migrations/20260419113000_import_spreadsheet_fields/migration.sql`: campos e tabelas de importacao.
+- `prisma/migrations/20260419143000_add_reserve_entries/migration.sql`: tabela de reservas e migracao dos valores antigos.
 - `scripts/import-finance-xlsx.ps1`: importador da planilha Excel local.
 
 ## 5. Autenticacao Google configurada
@@ -339,9 +363,10 @@ O importador:
 - associa os dados ao primeiro usuario cadastrado no banco, ou ao email informado com `-UserEmail`;
 - cria categorias ausentes automaticamente;
 - importa despesas e receitas das abas `2025`, `2026` e `2027`;
+- importa valores de reserva para a tabela `ReserveEntry`, fora dos lancamentos de gastos;
 - preserva `pessoa`, `parcela/classificacao`, aba e linha de origem;
 - importa convidados e tarefas da aba de casamento;
-- guarda resumos e observacoes em `Planilha`;
+- guarda resumos e observacoes no banco para auditoria;
 - substitui apenas registros importados anteriormente, sem apagar lancamentos manuais.
 
 Para importar para um usuario especifico:
@@ -350,7 +375,37 @@ Para importar para um usuario especifico:
 powershell -ExecutionPolicy Bypass -File .\scripts\import-finance-xlsx.ps1 -UserEmail "PLACEHOLDER_EMAIL" -WorkbookPath "C:\Users\Samuel\Desktop\Controle financeiro 2025.xlsx"
 ```
 
-## 11. Checklist final de publicacao
+## 11. Controle mensal
+
+A aba `Mensal` fica em `/monthly` e foi criada para controlar os lancamentos mes a mes, no mesmo formato de uso da planilha importada.
+
+Nessa tela voce pode:
+
+- selecionar o mes no topo da pagina;
+- navegar para o mes anterior ou seguinte;
+- cadastrar despesa ou receita informando dia, titulo, valor, categoria, pessoa, parcela/classificacao, forma de pagamento, status e observacoes;
+- acompanhar totais do mes por receitas, despesas, saldo e pendencias;
+- visualizar resumo por pessoa;
+- editar qualquer lancamento pela tela completa de edicao;
+- excluir lancamentos do mes diretamente pela tabela.
+
+Os registros criados nessa aba usam a mesma tabela `Expense`, entao aparecem automaticamente no dashboard, nos filtros de gastos e nos graficos.
+
+## 12. Reserva
+
+A aba `Reserva` fica em `/reserve` e concentra valores guardados sem misturar com `Gastos`, `Mensal` ou `Dashboard`.
+
+Nessa tela voce pode:
+
+- cadastrar um novo valor guardado;
+- acompanhar a reserva acumulada;
+- ver quanto foi reservado no mes atual;
+- consultar valores importados da planilha;
+- excluir lancamentos de reserva quando necessario.
+
+As reservas importadas anteriormente como gastos sao movidas pela migration `20260419143000_add_reserve_entries` para `ReserveEntry` e removidas da tabela `Expense`.
+
+## 13. Checklist final de publicacao
 
 - [ ] `DATABASE_URL` de producao preenchida.
 - [ ] `AUTH_SECRET` forte preenchido.

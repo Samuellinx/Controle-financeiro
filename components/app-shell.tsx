@@ -3,10 +3,11 @@ import Link from "next/link";
 import type { Session } from "next-auth";
 import {
   BarChart3,
-  FileSpreadsheet,
+  CalendarDays,
   FolderOpen,
   HeartHandshake,
   LayoutDashboard,
+  PiggyBank,
   ReceiptText,
   User,
 } from "lucide-react";
@@ -17,10 +18,11 @@ import { SubmitButton } from "@/components/ui/submit-button";
 
 const navigation = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/monthly", label: "Mensal", icon: CalendarDays },
+  { href: "/reserve", label: "Reserva", icon: PiggyBank },
   { href: "/expenses", label: "Gastos", icon: ReceiptText },
   { href: "/categories", label: "Categorias", icon: FolderOpen },
   { href: "/wedding", label: "Casamento", icon: HeartHandshake },
-  { href: "/imports", label: "Planilha", icon: FileSpreadsheet },
   { href: "/profile", label: "Perfil", icon: User },
 ];
 

@@ -12,6 +12,7 @@ import {
 } from "@/lib/constants";
 import { parseCurrencyInput, parseDateInput } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
+import { isReserveName, isReserveTitle } from "@/lib/reserve";
 import { requireUserId } from "@/lib/session";
 
 const expenseSchema = z.object({
@@ -59,6 +60,7 @@ async function validateCategory(userId: string, categoryId: string, type: string
     },
     select: {
       id: true,
+      name: true,
       type: true,
     },
   });
@@ -69,6 +71,10 @@ async function validateCategory(userId: string, categoryId: string, type: string
 
   if (category.type !== type) {
     return "A categoria selecionada nao corresponde ao tipo do lancamento.";
+  }
+
+  if (isReserveName(category.name)) {
+    return "Use a aba Reserva para valores guardados.";
   }
 
   return null;
@@ -84,6 +90,15 @@ export async function createExpense(
   if (!parsed.success) {
     return {
       errors: parsed.error.flatten().fieldErrors,
+      message: "Revise os campos destacados.",
+    };
+  }
+
+  if (isReserveTitle(parsed.data.title)) {
+    return {
+      errors: {
+        title: ["Use a aba Reserva para valores guardados."],
+      },
       message: "Revise os campos destacados.",
     };
   }
@@ -120,7 +135,9 @@ export async function createExpense(
   });
 
   revalidatePath("/dashboard");
+  revalidatePath("/monthly");
   revalidatePath("/expenses");
+  revalidatePath("/reserve");
   redirect("/expenses?created=1");
 }
 
@@ -140,6 +157,15 @@ export async function updateExpense(
 
   if (!parsed.data.id) {
     return { message: "Lancamento nao encontrado." };
+  }
+
+  if (isReserveTitle(parsed.data.title)) {
+    return {
+      errors: {
+        title: ["Use a aba Reserva para valores guardados."],
+      },
+      message: "Revise os campos destacados.",
+    };
   }
 
   const expense = await prisma.expense.findFirst({
@@ -190,7 +216,9 @@ export async function updateExpense(
   });
 
   revalidatePath("/dashboard");
+  revalidatePath("/monthly");
   revalidatePath("/expenses");
+  revalidatePath("/reserve");
   redirect("/expenses?updated=1");
 }
 
@@ -210,6 +238,8 @@ export async function deleteExpense(formData: FormData) {
   });
 
   revalidatePath("/dashboard");
+  revalidatePath("/monthly");
   revalidatePath("/expenses");
+  revalidatePath("/reserve");
   redirect("/expenses?deleted=1");
 }

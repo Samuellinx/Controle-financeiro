@@ -154,6 +154,11 @@ function Payment-For-Title([string]$title) {
   return "OTHER"
 }
 
+function Is-Reserve-Title([string]$title) {
+  $text = ($title.ToLowerInvariant().Normalize([Text.NormalizationForm]::FormD) -replace "\p{Mn}", "")
+  return $text -match "reserva|guardar|guardado|caixinha"
+}
+
 function Category-For([string]$title, [string]$type) {
   $text = ($title.ToLowerInvariant().Normalize([Text.NormalizationForm]::FormD) -replace "\p{Mn}", "")
 
@@ -164,7 +169,6 @@ function Category-For([string]$title, [string]$type) {
     return "Receitas"
   }
 
-  if ($text -match "reserva|guardar|guardado|caixinha") { return "Reserva" }
   if ($text -match "gasolina|pneu|carro|seguro|documento") { return "Transporte" }
   if ($text -match "internet|condominio|luz|iptu|financiamento") { return "Moradia" }
   if ($text -match "emprestimo|emp\.") { return "Emprestimos" }
@@ -344,8 +348,42 @@ function Add-Transaction(
   })
 }
 
+function Add-Reserve(
+  [System.Collections.Generic.List[object]]$reserves,
+  [string]$sheet,
+  [int]$row,
+  [string]$title,
+  [double]$amount,
+  [DateTime]$date,
+  [string]$person,
+  [string]$installment,
+  [string]$notes,
+  [string]$sourceColumn
+) {
+  if ([string]::IsNullOrWhiteSpace($title) -or $amount -le 0) {
+    return
+  }
+
+  $importKey = "xlsx:${sheet}:${row}:SAVING:${sourceColumn}"
+
+  $reserves.Add([pscustomobject]@{
+    ImportKey = $importKey
+    Id = New-ImportId "imp_res_" $importKey
+    Sheet = $sheet
+    Row = $row
+    SourceColumn = $sourceColumn
+    Title = $title.Trim()
+    Amount = [Math]::Round($amount, 2)
+    Date = $date
+    Person = $person
+    Installment = $installment
+    Notes = $notes
+  })
+}
+
 function Parse-Year-Sheet($sheetName, $rows) {
   $transactions = [System.Collections.Generic.List[object]]::new()
+  $reserves = [System.Collections.Generic.List[object]]::new()
   $notes = [System.Collections.Generic.List[object]]::new()
   $headerRows = @()
 
@@ -398,7 +436,11 @@ function Parse-Year-Sheet($sheetName, $rows) {
         $installment = if ($installmentCol) { Cell $rows $row $installmentCol } else { "" }
         $extraNotes = @()
         if ($dateRaw -and $dateRaw -notmatch "^\d+(\.\d+)?$") { $extraNotes += "Data original: $dateRaw" }
-        Add-Transaction $transactions $sheetName $row "EXPENSE" $title (To-Number $amountRaw) $date $person $installment ($extraNotes -join "`n") $valueCol
+        if (Is-Reserve-Title $title) {
+          Add-Reserve $reserves $sheetName $row $title (To-Number $amountRaw) $date $person $installment ($extraNotes -join "`n") $valueCol
+        } else {
+          Add-Transaction $transactions $sheetName $row "EXPENSE" $title (To-Number $amountRaw) $date $person $installment ($extraNotes -join "`n") $valueCol
+        }
       }
 
       if ($incomeValueCol) {
@@ -413,7 +455,7 @@ function Parse-Year-Sheet($sheetName, $rows) {
         $savingAmountRaw = Cell $rows $row $savingValueCol
         $savingTitle = Cell $rows $row $savingRefCol
         if ($savingTitle -and (Is-Number $savingAmountRaw)) {
-          Add-Transaction $transactions $sheetName $row "SAVING" "Reserva - $savingTitle" (To-Number $savingAmountRaw) $monthDate "" "" "" $savingValueCol
+          Add-Reserve $reserves $sheetName $row "Reserva - $savingTitle" (To-Number $savingAmountRaw) $monthDate "" "" "" $savingValueCol
         }
       }
     }
@@ -435,7 +477,11 @@ function Parse-Year-Sheet($sheetName, $rows) {
       $dateRaw = Cell $rows $row $dateCol
       $date = if ((Is-Number $dateRaw) -and ((To-Number $dateRaw) -gt 30000)) { Excel-Date $dateRaw } else { [DateTime]::new([int]$sheetName, 1, 1) }
       $kind = if ($title.ToLowerInvariant() -match "documento|iptu|despesa|faculdade|carro|pneu|seguro") { "EXPENSE" } else { "INCOME" }
-      Add-Transaction $transactions $sheetName $row "EXTRA_$kind" $title (To-Number $amountRaw) $date "" "" "Bloco extras do ano." $extraStart
+      if (Is-Reserve-Title $title) {
+        Add-Reserve $reserves $sheetName $row $title (To-Number $amountRaw) $date "" "" "Bloco extras do ano." $extraStart
+      } else {
+        Add-Transaction $transactions $sheetName $row "EXTRA_$kind" $title (To-Number $amountRaw) $date "" "" "Bloco extras do ano." $extraStart
+      }
     }
   }
 
@@ -453,7 +499,11 @@ function Parse-Year-Sheet($sheetName, $rows) {
     if ((Is-Number $a) -and $b) {
       $title = $b
       $note = $c
-      Add-Transaction $transactions $sheetName $row "EXPENSE_SUMMARY" $title (To-Number $a) ([DateTime]::new([int]$sheetName, 12, 1)) $e "" $note "A"
+      if (Is-Reserve-Title $title) {
+        Add-Reserve $reserves $sheetName $row $title (To-Number $a) ([DateTime]::new([int]$sheetName, 12, 1)) $e "" $note "A"
+      } else {
+        Add-Transaction $transactions $sheetName $row "EXPENSE_SUMMARY" $title (To-Number $a) ([DateTime]::new([int]$sheetName, 12, 1)) $e "" $note "A"
+      }
     } elseif ($a -or $b -or $c -or $d -or $e) {
       $title = if ($a) { $a } elseif ($c) { $c } else { "Resumo da planilha" }
       $value = if (Is-Number $d) { To-Number $d } elseif (Is-Number $b) { To-Number $b } else { $null }
@@ -474,6 +524,7 @@ function Parse-Year-Sheet($sheetName, $rows) {
 
   return @{
     Transactions = $transactions
+    Reserves = $reserves
     Notes = $notes
   }
 }
@@ -543,12 +594,13 @@ function Parse-Wedding-Sheet($rows) {
   }
 }
 
-function Build-Sql($userId, $transactions, $guests, $tasks, $notes, [bool]$keepExisting) {
+function Build-Sql($userId, $transactions, $reserves, $guests, $tasks, $notes, [bool]$keepExisting) {
   $lines = [System.Collections.Generic.List[string]]::new()
   $lines.Add("BEGIN;")
 
   if (-not $keepExisting) {
     $lines.Add("DELETE FROM expenses WHERE user_id = $(Sql-String $userId) AND import_key LIKE 'xlsx:%';")
+    $lines.Add("DELETE FROM reserve_entries WHERE user_id = $(Sql-String $userId) AND import_key LIKE 'xlsx:%';")
     $lines.Add("DELETE FROM wedding_guests WHERE user_id = $(Sql-String $userId) AND import_key LIKE 'xlsx:%';")
     $lines.Add("DELETE FROM wedding_tasks WHERE user_id = $(Sql-String $userId) AND import_key LIKE 'xlsx:%';")
     $lines.Add("DELETE FROM spreadsheet_notes WHERE user_id = $(Sql-String $userId) AND import_key LIKE 'xlsx:%';")
@@ -567,6 +619,10 @@ function Build-Sql($userId, $transactions, $guests, $tasks, $notes, [bool]$keepE
 
   foreach ($transaction in $transactions) {
     $lines.Add("INSERT INTO expenses (id, user_id, category_id, title, amount, date, notes, person, installment, payment_method, type, status, source_sheet, source_row, source_column, import_key, imported_at, created_at, updated_at) VALUES ($(Sql-String $transaction.Id), $(Sql-String $userId), (SELECT id FROM categories WHERE user_id = $(Sql-String $userId) AND name = $(Sql-String $transaction.Category) AND type = '$($transaction.Type)'::""ExpenseType"" LIMIT 1), $(Sql-String $transaction.Title), $(Sql-Number $transaction.Amount), $(Sql-String $transaction.Date.ToString("yyyy-MM-ddT12:00:00Z")), $(Sql-String $transaction.Notes), $(Sql-String $transaction.Person), $(Sql-String $transaction.Installment), '$($transaction.PaymentMethod)'::""PaymentMethod"", '$($transaction.Type)'::""ExpenseType"", '$($transaction.Status)'::""ExpenseStatus"", $(Sql-String $transaction.Sheet), $($transaction.Row), $(Sql-String $transaction.SourceColumn), $(Sql-String $transaction.ImportKey), NOW(), NOW(), NOW()) ON CONFLICT (import_key) DO UPDATE SET title = EXCLUDED.title, amount = EXCLUDED.amount, date = EXCLUDED.date, notes = EXCLUDED.notes, person = EXCLUDED.person, installment = EXCLUDED.installment, category_id = EXCLUDED.category_id, payment_method = EXCLUDED.payment_method, type = EXCLUDED.type, status = EXCLUDED.status, imported_at = NOW(), updated_at = NOW();")
+  }
+
+  foreach ($reserve in $reserves) {
+    $lines.Add("INSERT INTO reserve_entries (id, user_id, title, amount, date, notes, person, installment, source_sheet, source_row, source_column, import_key, imported_at, created_at, updated_at) VALUES ($(Sql-String $reserve.Id), $(Sql-String $userId), $(Sql-String $reserve.Title), $(Sql-Number $reserve.Amount), $(Sql-String $reserve.Date.ToString("yyyy-MM-ddT12:00:00Z")), $(Sql-String $reserve.Notes), $(Sql-String $reserve.Person), $(Sql-String $reserve.Installment), $(Sql-String $reserve.Sheet), $($reserve.Row), $(Sql-String $reserve.SourceColumn), $(Sql-String $reserve.ImportKey), NOW(), NOW(), NOW()) ON CONFLICT (import_key) DO UPDATE SET title = EXCLUDED.title, amount = EXCLUDED.amount, date = EXCLUDED.date, notes = EXCLUDED.notes, person = EXCLUDED.person, installment = EXCLUDED.installment, source_sheet = EXCLUDED.source_sheet, source_row = EXCLUDED.source_row, source_column = EXCLUDED.source_column, imported_at = NOW(), updated_at = NOW();")
   }
 
   foreach ($guest in $guests) {
@@ -609,6 +665,7 @@ if (-not $userId) {
 
 $workbook = Read-Workbook $WorkbookPath
 $allTransactions = [System.Collections.Generic.List[object]]::new()
+$allReserves = [System.Collections.Generic.List[object]]::new()
 $allGuests = [System.Collections.Generic.List[object]]::new()
 $allTasks = [System.Collections.Generic.List[object]]::new()
 $allNotes = [System.Collections.Generic.List[object]]::new()
@@ -617,6 +674,7 @@ foreach ($sheetName in @("2025", "2026", "2027")) {
   if ($workbook.ContainsKey($sheetName)) {
     $parsed = Parse-Year-Sheet $sheetName $workbook[$sheetName]
     foreach ($item in $parsed.Transactions) { $allTransactions.Add($item) }
+    foreach ($item in $parsed.Reserves) { $allReserves.Add($item) }
     foreach ($item in $parsed.Notes) { $allNotes.Add($item) }
   }
 }
@@ -629,7 +687,7 @@ if ($weddingSheetName) {
   foreach ($item in $parsedWedding.Notes) { $allNotes.Add($item) }
 }
 
-$sql = Build-Sql $userId $allTransactions $allGuests $allTasks $allNotes ([bool]$KeepExistingImported)
+$sql = Build-Sql $userId $allTransactions $allReserves $allGuests $allTasks $allNotes ([bool]$KeepExistingImported)
 $tempSql = Join-Path $env:TEMP ("controle-financeiro-import-" + [Guid]::NewGuid().ToString("N") + ".sql")
 $sql | Set-Content -LiteralPath $tempSql -Encoding UTF8
 
@@ -641,6 +699,7 @@ try {
 
 Write-Host "Importacao concluida."
 Write-Host "Lancamentos: $($allTransactions.Count)"
+Write-Host "Reservas: $($allReserves.Count)"
 Write-Host "Convidados: $($allGuests.Count)"
 Write-Host "Tarefas casamento: $($allTasks.Count)"
 Write-Host "Notas: $($allNotes.Count)"

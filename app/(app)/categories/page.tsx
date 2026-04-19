@@ -9,6 +9,7 @@ import { CategoryManager } from "@/components/category-manager";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { ExpenseTypeValue } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
+import { excludeReserveCategories } from "@/lib/reserve";
 import { requireUserId } from "@/lib/session";
 
 export const metadata: Metadata = {
@@ -43,7 +44,8 @@ export default async function CategoriesPage({ searchParams }: CategoriesPagePro
     ],
   });
 
-  const mappedCategories = categories.map((category) => ({
+  const visibleCategories = excludeReserveCategories(categories);
+  const mappedCategories = visibleCategories.map((category) => ({
     id: category.id,
     name: category.name,
     color: category.color,
@@ -69,7 +71,7 @@ export default async function CategoriesPage({ searchParams }: CategoriesPagePro
         deleteAction={deleteCategory}
       />
 
-      {!categories.length ? (
+      {!visibleCategories.length ? (
         <EmptyState
           title="Nenhuma categoria cadastrada"
           description="Categorias padrao sao criadas no primeiro login. Se preferir, crie manualmente suas categorias de despesas e receitas."

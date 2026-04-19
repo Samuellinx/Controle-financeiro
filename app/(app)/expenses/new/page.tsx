@@ -5,6 +5,7 @@ import { ExpenseForm } from "@/components/expense-form";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatDateInput } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
+import { excludeReserveCategories } from "@/lib/reserve";
 import { requireUserId } from "@/lib/session";
 
 export const metadata: Metadata = {
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 
 export default async function NewExpensePage() {
   const userId = await requireUserId();
-  const categories = await prisma.category.findMany({
+  const categories = excludeReserveCategories(await prisma.category.findMany({
     where: {
       userId,
     },
@@ -25,7 +26,7 @@ export default async function NewExpensePage() {
         name: "asc",
       },
     ],
-  });
+  }));
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">

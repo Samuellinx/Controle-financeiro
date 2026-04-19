@@ -5,6 +5,7 @@ import { updateExpense } from "@/app/(app)/expenses/actions";
 import { ExpenseForm } from "@/components/expense-form";
 import { formatDateInput } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
+import { excludeReserveCategories } from "@/lib/reserve";
 import { requireUserId } from "@/lib/session";
 
 export const metadata: Metadata = {
@@ -45,6 +46,8 @@ export default async function EditExpensePage({ params }: EditExpensePageProps) 
     notFound();
   }
 
+  const expenseCategories = excludeReserveCategories(categories);
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
@@ -56,7 +59,7 @@ export default async function EditExpensePage({ params }: EditExpensePageProps) 
 
       <ExpenseForm
         action={updateExpense}
-        categories={categories}
+        categories={expenseCategories}
         submitLabel="Atualizar lancamento"
         initialValues={{
           id: expense.id,

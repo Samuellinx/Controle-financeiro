@@ -4,10 +4,11 @@ import { auth } from "@/auth";
 
 const protectedRoutes = [
   "/dashboard",
+  "/monthly",
+  "/reserve",
   "/expenses",
   "/categories",
   "/wedding",
-  "/imports",
   "/profile",
 ];
 const authRoutes = ["/login"];

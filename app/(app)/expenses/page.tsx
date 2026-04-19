@@ -19,6 +19,7 @@ import {
 } from "@/lib/constants";
 import { formatCurrency, formatDate, getDateFilterRange } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
+import { excludeReserveCategories } from "@/lib/reserve";
 import { requireUserId } from "@/lib/session";
 
 export const metadata: Metadata = {
@@ -58,6 +59,7 @@ export default async function ExpensesPage({ searchParams }: ExpensesPageProps) 
     }),
   ]);
 
+  const expenseCategories = excludeReserveCategories(categories);
   const totalExpenses = expenses
     .filter((expense) => expense.type === "EXPENSE" && expense.status !== "CANCELLED")
     .reduce((sum, expense) => sum + Number(expense.amount), 0);
@@ -122,7 +124,7 @@ export default async function ExpensesPage({ searchParams }: ExpensesPageProps) 
               className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
             >
               <option value="">Todas</option>
-              {categories.map((category) => (
+              {expenseCategories.map((category) => (
                 <option key={category.id} value={category.id}>
                   {category.name}
                 </option>
@@ -337,6 +339,20 @@ function buildExpenseWhere(
 ): Prisma.ExpenseWhereInput {
   const where: Prisma.ExpenseWhereInput = {
     userId,
+    NOT: [
+      {
+        title: {
+          startsWith: "Reserva",
+        },
+      },
+      {
+        category: {
+          is: {
+            name: "Reserva",
+          },
+        },
+      },
+    ],
   };
   const dateRange = getDateFilterRange(filters.from, filters.to);
 
