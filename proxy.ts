@@ -2,7 +2,14 @@ import { NextResponse } from "next/server";
 
 import { auth } from "@/auth";
 
-const protectedRoutes = ["/dashboard", "/expenses", "/categories", "/profile"];
+const protectedRoutes = [
+  "/dashboard",
+  "/expenses",
+  "/categories",
+  "/wedding",
+  "/imports",
+  "/profile",
+];
 const authRoutes = ["/login"];
 
 export const proxy = auth((request) => {

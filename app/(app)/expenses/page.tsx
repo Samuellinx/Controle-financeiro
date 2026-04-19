@@ -232,6 +232,17 @@ export default async function ExpensesPage({ searchParams }: ExpensesPageProps) 
                           {expense.notes}
                         </p>
                       ) : null}
+                      {expense.person || expense.installment ? (
+                        <p className="mt-1 text-xs leading-5 text-zinc-500">
+                          {[expense.person, expense.installment].filter(Boolean).join(" - ")}
+                        </p>
+                      ) : null}
+                      {expense.sourceSheet ? (
+                        <p className="mt-1 text-xs leading-5 text-zinc-400">
+                          Importado de {expense.sourceSheet}
+                          {expense.sourceRow ? `, linha ${expense.sourceRow}` : ""}
+                        </p>
+                      ) : null}
                     </td>
                     <td className="px-4 py-4 text-zinc-700">{formatDate(expense.date)}</td>
                     <td className="px-4 py-4">

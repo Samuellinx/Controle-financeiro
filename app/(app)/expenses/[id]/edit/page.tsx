@@ -67,6 +67,8 @@ export default async function EditExpensePage({ params }: EditExpensePageProps) 
           paymentMethod: expense.paymentMethod,
           type: expense.type,
           status: expense.status,
+          person: expense.person ?? "",
+          installment: expense.installment ?? "",
           notes: expense.notes ?? "",
         }}
       />

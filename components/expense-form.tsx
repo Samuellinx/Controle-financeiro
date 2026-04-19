@@ -25,6 +25,8 @@ export type ExpenseFormState = {
     paymentMethod?: string[];
     type?: string[];
     status?: string[];
+    person?: string[];
+    installment?: string[];
   };
 };
 
@@ -49,6 +51,8 @@ type ExpenseFormValues = {
   paymentMethod?: PaymentMethodValue;
   type?: ExpenseTypeValue;
   status?: ExpenseStatusValue;
+  person?: string | null;
+  installment?: string | null;
 };
 
 type ExpenseFormProps = {
@@ -212,6 +216,38 @@ export function ExpenseForm({
             ))}
           </select>
           <FormError errors={state.errors?.status} />
+        </div>
+
+        <div>
+          <label htmlFor="person" className="text-sm font-medium text-zinc-800">
+            Pessoa
+          </label>
+          <input
+            id="person"
+            name="person"
+            type="text"
+            maxLength={80}
+            defaultValue={initialValues?.person ?? ""}
+            className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-emerald-100"
+            placeholder="Samuel, Maria ou Ambos"
+          />
+          <FormError errors={state.errors?.person} />
+        </div>
+
+        <div>
+          <label htmlFor="installment" className="text-sm font-medium text-zinc-800">
+            Parcela ou classificacao
+          </label>
+          <input
+            id="installment"
+            name="installment"
+            type="text"
+            maxLength={120}
+            defaultValue={initialValues?.installment ?? ""}
+            className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-emerald-100"
+            placeholder="10/36, gasto fixo, flutuante"
+          />
+          <FormError errors={state.errors?.installment} />
         </div>
       </div>
 

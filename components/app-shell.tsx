@@ -1,7 +1,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { Session } from "next-auth";
-import { BarChart3, FolderOpen, LayoutDashboard, ReceiptText, User } from "lucide-react";
+import {
+  BarChart3,
+  FileSpreadsheet,
+  FolderOpen,
+  HeartHandshake,
+  LayoutDashboard,
+  ReceiptText,
+  User,
+} from "lucide-react";
 
 import { signOut } from "@/auth";
 import { NavLink } from "@/components/nav-link";
@@ -11,6 +19,8 @@ const navigation = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/expenses", label: "Gastos", icon: ReceiptText },
   { href: "/categories", label: "Categorias", icon: FolderOpen },
+  { href: "/wedding", label: "Casamento", icon: HeartHandshake },
+  { href: "/imports", label: "Planilha", icon: FileSpreadsheet },
   { href: "/profile", label: "Perfil", icon: User },
 ];
 

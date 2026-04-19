@@ -29,18 +29,21 @@ enum ExpenseStatus {
 }
 
 model User {
-  id             String          @id @default(cuid())
-  name           String?
-  email          String?         @unique
-  emailVerified  DateTime?       @map("email_verified")
-  image          String?
-  accounts       Account[]
-  sessions       Session[]
-  authenticators Authenticator[]
-  categories     Category[]
-  expenses       Expense[]
-  createdAt      DateTime        @default(now()) @map("created_at")
-  updatedAt      DateTime        @updatedAt @map("updated_at")
+  id               String            @id @default(cuid())
+  name             String?
+  email            String?           @unique
+  emailVerified    DateTime?         @map("email_verified")
+  image            String?
+  accounts         Account[]
+  sessions         Session[]
+  authenticators   Authenticator[]
+  categories       Category[]
+  expenses         Expense[]
+  weddingGuests    WeddingGuest[]
+  weddingTasks     WeddingTask[]
+  spreadsheetNotes SpreadsheetNote[]
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
 
   @@map("users")
 }
@@ -126,9 +129,16 @@ model Expense {
   amount        Decimal       @db.Decimal(12, 2)
   date          DateTime
   notes         String?       @db.Text
+  person        String?
+  installment   String?
   paymentMethod PaymentMethod @map("payment_method")
   type          ExpenseType
   status        ExpenseStatus @default(PAID)
+  sourceSheet   String?       @map("source_sheet")
+  sourceRow     Int?          @map("source_row")
+  sourceColumn  String?       @map("source_column")
+  importKey     String?       @unique @map("import_key")
+  importedAt    DateTime?     @map("imported_at")
   category      Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt     DateTime      @default(now()) @map("created_at")
@@ -137,5 +147,59 @@ model Expense {
   @@index([userId, date])
   @@index([userId, categoryId])
   @@index([userId, paymentMethod])
+  @@index([userId, sourceSheet])
   @@map("expenses")
+}
+
+model WeddingGuest {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  name        String
+  side        String?
+  status      String?
+  sourceSheet String?  @map("source_sheet")
+  sourceRow   Int?     @map("source_row")
+  importKey   String?  @unique @map("import_key")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("wedding_guests")
+}
+
+model WeddingTask {
+  id            String    @id @default(cuid())
+  userId        String    @map("user_id")
+  title         String
+  plannedAmount Decimal?  @map("planned_amount") @db.Decimal(12, 2)
+  dueDate       DateTime? @map("due_date")
+  notes         String?   @db.Text
+  sourceSheet   String?   @map("source_sheet")
+  sourceRow     Int?      @map("source_row")
+  importKey     String?   @unique @map("import_key")
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("wedding_tasks")
+}
+
+model SpreadsheetNote {
+  id           String   @id @default(cuid())
+  userId       String   @map("user_id")
+  title        String
+  value        Decimal? @db.Decimal(12, 2)
+  note         String?  @db.Text
+  sourceSheet  String?  @map("source_sheet")
+  sourceRow    Int?     @map("source_row")
+  sourceColumn String?  @map("source_column")
+  importKey    String?  @unique @map("import_key")
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("spreadsheet_notes")
 }

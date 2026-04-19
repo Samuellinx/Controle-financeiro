@@ -32,6 +32,10 @@ Aplicacao completa de controle de gastos pessoais com Next.js, React, Tailwind C
 |   |   +-- profile/
 |   |   |   +-- actions.ts
 |   |   |   +-- page.tsx
+|   |   +-- imports/
+|   |   |   +-- page.tsx
+|   |   +-- wedding/
+|   |   |   +-- page.tsx
 |   |   +-- layout.tsx
 |   |   +-- loading.tsx
 |   +-- api/auth/[...nextauth]/route.ts
@@ -60,6 +64,8 @@ Aplicacao completa de controle de gastos pessoais com Next.js, React, Tailwind C
 +-- prisma/
 |   +-- migrations/20260418120000_init/migration.sql
 |   +-- schema.prisma
++-- scripts/
+|   +-- import-finance-xlsx.ps1
 +-- types/next-auth.d.ts
 +-- auth.ts
 +-- proxy.ts
@@ -90,6 +96,18 @@ Aplicacao completa de controle de gastos pessoais com Next.js, React, Tailwind C
   - `type`: `EXPENSE` ou `INCOME`
   - `createdAt`
   - `updatedAt`
+
+- `WeddingGuest`
+  - convidados importados da aba de casamento.
+  - campos principais: `name`, `side`, `status`, `sourceSheet`, `sourceRow`.
+
+- `WeddingTask`
+  - tarefas e custos planejados da aba de casamento.
+  - campos principais: `title`, `plannedAmount`, `dueDate`, `notes`.
+
+- `SpreadsheetNote`
+  - resumos, saldos e observacoes da planilha que nao sao lancamentos diretos.
+  - campos principais: `title`, `value`, `note`, `sourceSheet`, `sourceRow`.
   - chave unica: `userId + name + type`
 
 - `Expense`
@@ -123,6 +141,8 @@ O codigo completo esta nos arquivos do projeto. Os principais caminhos sao:
 - `app/(app)/categories/actions.ts`: Server Actions do CRUD de categorias.
 - `app/(app)/profile/page.tsx`: tela de perfil.
 - `app/(app)/profile/actions.ts`: atualizacao de perfil.
+- `app/(app)/wedding/page.tsx`: convidados e tarefas do casamento importados da planilha.
+- `app/(app)/imports/page.tsx`: auditoria, notas e resumos importados.
 - `components/expense-form.tsx`: formulario de gasto com validacoes.
 - `components/category-manager.tsx`: formulario e lista editavel de categorias.
 - `components/dashboard-charts.tsx`: graficos Recharts.
@@ -133,6 +153,7 @@ O codigo completo esta nos arquivos do projeto. Os principais caminhos sao:
 - `proxy.ts`: protecao inicial de rotas privadas.
 - `prisma/schema.prisma`: schema do banco.
 - `prisma/migrations/20260418120000_init/migration.sql`: migration inicial.
+- `scripts/import-finance-xlsx.ps1`: importador da planilha Excel local.
 
 ## 5. Autenticacao Google configurada
 
@@ -299,7 +320,37 @@ npm run start
 }
 ```
 
-## 10. Checklist final de publicacao
+## 10. Importar a planilha local
+
+Com Docker e banco rodando, aplique as migrations:
+
+```powershell
+npm run db:deploy
+```
+
+Depois rode o importador:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\import-finance-xlsx.ps1 -WorkbookPath "C:\Users\Samuel\Desktop\Controle financeiro 2025.xlsx"
+```
+
+O importador:
+
+- associa os dados ao primeiro usuario cadastrado no banco, ou ao email informado com `-UserEmail`;
+- cria categorias ausentes automaticamente;
+- importa despesas e receitas das abas `2025`, `2026` e `2027`;
+- preserva `pessoa`, `parcela/classificacao`, aba e linha de origem;
+- importa convidados e tarefas da aba de casamento;
+- guarda resumos e observacoes em `Planilha`;
+- substitui apenas registros importados anteriormente, sem apagar lancamentos manuais.
+
+Para importar para um usuario especifico:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\import-finance-xlsx.ps1 -UserEmail "PLACEHOLDER_EMAIL" -WorkbookPath "C:\Users\Samuel\Desktop\Controle financeiro 2025.xlsx"
+```
+
+## 11. Checklist final de publicacao
 
 - [ ] `DATABASE_URL` de producao preenchida.
 - [ ] `AUTH_SECRET` forte preenchido.
